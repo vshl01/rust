@@ -38,8 +38,11 @@ pub async fn create(
     .await
 }
 
-pub async fn find(db: &DatabaseConnection, id: Uuid) -> Result<Option<Model>, DbErr> {
-    Entity::find_by_id(id).one(db).await
+pub async fn get(db: &DatabaseConnection, id: Uuid) -> Result<Model, LedgerError> {
+    Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .ok_or(LedgerError::AccountNotFound)
 }
 
 /// Newest first. `id` breaks ties so pages never overlap.
@@ -63,7 +66,7 @@ pub fn system_id(currency: &str) -> Uuid {
 }
 
 /// Creates the system account for a currency if it isn't there yet.
-pub async fn ensure_system(tx: &DatabaseTransaction, currency: &str) -> Result<(), DbErr> {
+pub async fn ensure_system(db: &DatabaseConnection, currency: &str) -> Result<(), DbErr> {
     let system = ActiveModel {
         id: Set(system_id(currency)),
         name: Set(format!("system-{currency}")),
@@ -73,13 +76,31 @@ pub async fn ensure_system(tx: &DatabaseTransaction, currency: &str) -> Result<(
     };
     Entity::insert(system)
         .on_conflict(OnConflict::column(Column::Id).do_nothing().to_owned())
-        .exec_without_returning(tx)
+        .exec_without_returning(db)
         .await?;
     Ok(())
 }
 
+/// Locks two accounts, always the smaller id first. Because everyone uses the
+/// same order, A->B and B->A can't get stuck waiting for each other (deadlock).
+pub async fn lock_both(
+    tx: &DatabaseTransaction,
+    from_id: Uuid,
+    to_id: Uuid,
+) -> Result<(Model, Model), LedgerError> {
+    if from_id < to_id {
+        let from = lock(tx, from_id).await?;
+        let to = lock(tx, to_id).await?;
+        Ok((from, to))
+    } else {
+        let to = lock(tx, to_id).await?;
+        let from = lock(tx, from_id).await?;
+        Ok((from, to))
+    }
+}
+
 /// Reads an account and locks its row until the transaction ends.
-pub async fn lock(tx: &DatabaseTransaction, id: Uuid) -> Result<Model, LedgerError> {
+async fn lock(tx: &DatabaseTransaction, id: Uuid) -> Result<Model, LedgerError> {
     Entity::find_by_id(id)
         .lock_exclusive()
         .one(tx)

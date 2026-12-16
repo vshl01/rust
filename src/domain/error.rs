@@ -6,10 +6,20 @@ use thiserror::Error;
 pub enum LedgerError {
     #[error("account not found")]
     AccountNotFound,
-    #[error("cannot deposit into a system account")]
+    #[error("transfer not found")]
+    TransferNotFound,
+    #[error("from and to must be different accounts")]
+    SameAccount,
+    #[error("system accounts cannot be used here")]
     SystemAccount,
+    #[error("both accounts must use the currency of the transfer")]
+    CurrencyMismatch,
+    #[error("not enough money in the account")]
+    InsufficientFunds,
     #[error("balance would be too large")]
     BalanceTooLarge,
-    #[error(transparent)]
+    #[error("this idempotency key was already used with different data")]
+    IdempotencyConflict,
+    #[error("something went wrong")]
     Database(#[from] DbErr),
 }
