@@ -6,6 +6,7 @@ const DEFAULT_PORT: u16 = 8080;
 
 pub struct Config {
     pub port: u16,
+    pub database_url: String,
 }
 
 impl Config {
@@ -17,7 +18,9 @@ impl Config {
             Err(env::VarError::NotPresent) => DEFAULT_PORT,
             Err(err) => return Err(format!("PORT is not readable: {err}")),
         };
+        let database_url =
+            env::var("DATABASE_URL").map_err(|_| "DATABASE_URL IS MISSING".to_string())?;
 
-        Ok(Self { port })
+        Ok(Self { port, database_url })
     }
 }
