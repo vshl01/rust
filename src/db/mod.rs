@@ -1,5 +1,6 @@
 pub mod account;
 mod migration;
+pub mod transfer;
 
 use sea_orm::{Database, DatabaseConnection, DbErr};
 use sea_orm_migration::prelude::MigratorTrait;

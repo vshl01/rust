@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::error::ApiError;
-use crate::{db::account, domain::money::format_cents};
+use crate::{
+    db::{account, transfer},
+    domain::money::{format_cents, parse_cents},
+};
 
 const DEFAULT_LIMIT: u32 = 20;
 const MAX_LIMIT: u32 = 100;
@@ -21,6 +24,11 @@ const MAX_LIMIT: u32 = 100;
 pub struct CreateAccount {
     name: String,
     currency: String,
+}
+
+#[derive(Deserialize)]
+pub struct Deposit {
+    amount: String,
 }
 
 #[derive(Deserialize)]
@@ -115,4 +123,20 @@ pub async fn list(
         limit,
         offset,
     }))
+}
+
+/// `POST /accounts/{id}/deposit`: returns the account with its new balance.
+pub async fn deposit(
+    State(db): State<DatabaseConnection>,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<Deposit>, JsonRejection>,
+) -> Result<Json<AccountResponse>, ApiError> {
+    let Path(id) = id?;
+    let Json(input) = body?;
+    let amount = parse_cents(&input.amount).ok_or_else(|| {
+        ApiError::Validation("amount must be above 0 with at most 2 decimals, like 10.50".into())
+    })?;
+
+    let account = transfer::deposit(&db, id, amount).await?;
+    Ok(Json(account.into()))
 }

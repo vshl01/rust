@@ -8,6 +8,8 @@ use sea_orm::DbErr;
 use serde_json::json;
 use thiserror::Error;
 
+use crate::domain::error::LedgerError;
+
 #[derive(Debug, Error)]
 pub enum ApiError {
     #[error("{0}")]
@@ -18,6 +20,18 @@ pub enum ApiError {
     AccountNotFound,
     #[error("something went wrong")]
     Database(#[from] DbErr),
+}
+
+impl From<LedgerError> for ApiError {
+    fn from(err: LedgerError) -> Self {
+        match err {
+            LedgerError::AccountNotFound => Self::AccountNotFound,
+            LedgerError::SystemAccount | LedgerError::BalanceTooLarge => {
+                Self::Validation(err.to_string())
+            }
+            LedgerError::Database(err) => Self::Database(err),
+        }
+    }
 }
 
 impl From<JsonRejection> for ApiError {

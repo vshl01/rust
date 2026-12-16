@@ -1,4 +1,9 @@
-use sea_orm::{entity::prelude::*, ActiveValue::Set, DatabaseConnection, QueryOrder, QuerySelect};
+use sea_orm::{
+    entity::prelude::*, sea_query::OnConflict, ActiveValue::Set, DatabaseConnection,
+    DatabaseTransaction, QueryOrder, QuerySelect,
+};
+
+use crate::domain::error::LedgerError;
 
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "accounts")]
@@ -46,4 +51,48 @@ pub async fn list(db: &DatabaseConnection, limit: u32, offset: u32) -> Result<Ve
         .offset(u64::from(offset))
         .all(db)
         .await
+}
+
+/// Each currency has one system account, with a fixed id made from its letters.
+/// Deposits come out of it, so it goes negative and all balances add up to 0.
+pub fn system_id(currency: &str) -> Uuid {
+    let code = currency
+        .bytes()
+        .fold(0, |code, byte| (code << 8) | u128::from(byte));
+    Uuid::from_u128(code)
+}
+
+/// Creates the system account for a currency if it isn't there yet.
+pub async fn ensure_system(tx: &DatabaseTransaction, currency: &str) -> Result<(), DbErr> {
+    let system = ActiveModel {
+        id: Set(system_id(currency)),
+        name: Set(format!("system-{currency}")),
+        currency: Set(currency.to_string()),
+        balance: Set(0),
+        created_at: Set(chrono::Utc::now()),
+    };
+    Entity::insert(system)
+        .on_conflict(OnConflict::column(Column::Id).do_nothing().to_owned())
+        .exec_without_returning(tx)
+        .await?;
+    Ok(())
+}
+
+/// Reads an account and locks its row until the transaction ends.
+pub async fn lock(tx: &DatabaseTransaction, id: Uuid) -> Result<Model, LedgerError> {
+    Entity::find_by_id(id)
+        .lock_exclusive()
+        .one(tx)
+        .await?
+        .ok_or(LedgerError::AccountNotFound)
+}
+
+pub async fn set_balance(
+    tx: &DatabaseTransaction,
+    account: Model,
+    balance: i64,
+) -> Result<Model, DbErr> {
+    let mut account: ActiveModel = account.into();
+    account.balance = Set(balance);
+    account.update(tx).await
 }

@@ -7,7 +7,11 @@ mod health;
 
 use std::sync::Arc;
 
-use axum::{middleware, routing::get, Router};
+use axum::{
+    middleware,
+    routing::{get, post},
+    Router,
+};
 use sea_orm::DatabaseConnection;
 
 pub fn router(db: DatabaseConnection, api_keys: Vec<String>) -> Router {
@@ -17,6 +21,7 @@ pub fn router(db: DatabaseConnection, api_keys: Vec<String>) -> Router {
     let protected = Router::new()
         .route("/accounts", get(accounts::list).post(accounts::create))
         .route("/accounts/{id}", get(accounts::get_one))
+        .route("/accounts/{id}/deposit", post(accounts::deposit))
         .route_layer(middleware::from_fn_with_state(
             api_keys,
             auth::require_api_key,
