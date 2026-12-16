@@ -1,4 +1,4 @@
-use sea_orm::{entity::prelude::*, ActiveValue::Set, DatabaseConnection};
+use sea_orm::{entity::prelude::*, ActiveValue::Set, DatabaseConnection, QueryOrder, QuerySelect};
 
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "accounts")]
@@ -31,4 +31,19 @@ pub async fn create(
     }
     .insert(db)
     .await
+}
+
+pub async fn find(db: &DatabaseConnection, id: Uuid) -> Result<Option<Model>, DbErr> {
+    Entity::find_by_id(id).one(db).await
+}
+
+/// Newest first. `id` breaks ties so pages never overlap.
+pub async fn list(db: &DatabaseConnection, limit: u32, offset: u32) -> Result<Vec<Model>, DbErr> {
+    Entity::find()
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id)
+        .limit(u64::from(limit))
+        .offset(u64::from(offset))
+        .all(db)
+        .await
 }

@@ -1,5 +1,5 @@
 use axum::{
-    extract::rejection::JsonRejection,
+    extract::rejection::{JsonRejection, PathRejection, QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
@@ -12,6 +12,10 @@ use thiserror::Error;
 pub enum ApiError {
     #[error("{0}")]
     Validation(String),
+    #[error("API key is missing or invalid")]
+    Unauthorized,
+    #[error("account not found")]
+    AccountNotFound,
     #[error("something went wrong")]
     Database(#[from] DbErr),
 }
@@ -22,10 +26,24 @@ impl From<JsonRejection> for ApiError {
     }
 }
 
+impl From<PathRejection> for ApiError {
+    fn from(err: PathRejection) -> Self {
+        Self::Validation(err.body_text())
+    }
+}
+
+impl From<QueryRejection> for ApiError {
+    fn from(err: QueryRejection) -> Self {
+        Self::Validation(err.body_text())
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
             Self::Validation(_) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+            Self::AccountNotFound => (StatusCode::NOT_FOUND, "ACCOUNT_NOT_FOUND"),
             Self::Database(err) => {
                 eprintln!("database error: {err}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR")

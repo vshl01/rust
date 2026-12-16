@@ -7,6 +7,7 @@ const DEFAULT_PORT: u16 = 8080;
 pub struct Config {
     pub port: u16,
     pub database_url: String,
+    pub api_keys: Vec<String>,
 }
 
 impl Config {
@@ -21,6 +22,20 @@ impl Config {
         let database_url =
             env::var("DATABASE_URL").map_err(|_| "DATABASE_URL IS MISSING".to_string())?;
 
-        Ok(Self { port, database_url })
+        let api_keys: Vec<String> = env::var("API_KEYS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|key| key.trim().to_string())
+            .filter(|key| !key.is_empty())
+            .collect();
+        if api_keys.is_empty() {
+            return Err("API_KEYS is missing".to_string());
+        }
+
+        Ok(Self {
+            port,
+            database_url,
+            api_keys,
+        })
     }
 }
