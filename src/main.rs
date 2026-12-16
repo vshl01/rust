@@ -11,7 +11,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
 
     println!("listening on http://localhost:{}", config.port);
-    axum::serve(listener, http::router()).await?;
+    axum::serve(listener, http::router(_db)).await?;
 
     Ok(())
 }
